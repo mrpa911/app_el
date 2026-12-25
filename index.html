@@ -134,7 +134,8 @@ async function loadDict(){
     store.set(LS.dict, d); applyDict(d);
     el.status.textContent = 'Справочник обновлён';
   } catch(e) {
-    el.status.textContent = cached ? 'Нет связи — работаю по кэшу' : 'Нет связи и нет кэша. Откройте приложение при наличии сети.';
+    const why = (e && e.message ? e.message : String(e)).slice(0, 80);
+    el.status.textContent = (cached ? 'Нет связи — работаю по кэшу' : 'Нет связи и нет кэша') + ' [' + why + ']';
   }
 }
 
