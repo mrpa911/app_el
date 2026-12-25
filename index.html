@@ -46,6 +46,10 @@ button:disabled{opacity:.45}
 .empty{color:var(--hint);padding:8px 0}
 .bar{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--line)}
 .bar button{width:100%;padding:14px}
+.hold{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+.hold::before{content:"";position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.4)}
+.hold.on::before{width:100%;transition:width 5s linear}
+.hold span{position:relative}
 .toast{position:fixed;left:12px;right:12px;bottom:84px;padding:12px;border-radius:10px;background:var(--fg);color:var(--bg);text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.on{opacity:1}
 </style>
@@ -73,12 +77,12 @@ button:disabled{opacity:.45}
 <h2>Корзина</h2>
 <div id="cart"></div>
 
-<div class="bar"><button id="send" type="button" disabled>Отправить заявку</button></div>
+<div class="bar"><button id="send" class="hold" type="button" disabled><span id="sendTxt">Удерживайте 5 сек, чтобы отправить</span></button></div>
 <div class="toast" id="toast"></div>
 
 <script>
 // ==== ВСТАВЬТЕ URL РАЗВЁРНУТОГО Apps Script (Web App, доступ «Все») ====
-const API_URL = 'https://script.google.com/macros/s/AKfycbxDXAqoufBzuiekKG216SeklYUzPiMdl-dBUnQDms1HrTM_ZTZDx1Mr5MnbRwJwByA/exec';
+const API_URL = 'https://script.google.com/macros/s/ВАШ_ID_РАЗВЁРТЫВАНИЯ/exec';
 // =====================================================================
 
 const tg = window.Telegram && Telegram.WebApp;
@@ -225,9 +229,10 @@ function updateSend(){ el.send.disabled = !(cart.length && el.obj.value); }
 
 /* ---------- Отправка (с защитой от дублей по UUID) ---------- */
 let sending = false;
+const HOLD_TXT = 'Удерживайте 5 сек, чтобы отправить', HOLD_MS = 5000;
 async function send(){
   if (sending || el.send.disabled) return;
-  sending = true; el.send.disabled = true; el.send.textContent = 'Отправляю…';
+  sending = true; el.send.disabled = true; $('sendTxt').textContent = 'Отправляю…';
   try {
     const r = await fetch(API_URL, {
       method: 'POST',
@@ -246,7 +251,7 @@ async function send(){
   } catch(e) {
     toast('Не отправлено. Повторите: дубля не будет');
   } finally {
-    sending = false; el.send.textContent = 'Отправить заявку'; updateSend();
+    sending = false; $('sendTxt').textContent = HOLD_TXT; updateSend();
   }
 }
 
@@ -255,7 +260,23 @@ el.q.addEventListener('input', () => { picked = null; search(); });
 el.q.addEventListener('focus', () => { if (el.q.value.trim()) search(); });
 el.qty.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addItem(); } });
 el.add.addEventListener('click', addItem);
-el.send.addEventListener('click', send);
+let holdTimer = null;
+function holdStart(e){
+  if (e.button > 0 || el.send.disabled || sending) return;
+  e.preventDefault();
+  holdStop();
+  el.send.classList.add('on'); $('sendTxt').textContent = 'Держите…';
+  if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+  holdTimer = setTimeout(() => { holdTimer = null; el.send.classList.remove('on'); send(); }, HOLD_MS);
+}
+function holdStop(){
+  if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; $('sendTxt').textContent = HOLD_TXT; }
+  el.send.classList.remove('on');
+}
+el.send.addEventListener('pointerdown', holdStart);
+['pointerup','pointercancel','pointerleave'].forEach(t => el.send.addEventListener(t, holdStop));
+el.send.addEventListener('contextmenu', e => e.preventDefault());
+el.send.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.preventDefault(); });
 el.obj.addEventListener('change', () => { store.set(LS.obj, el.obj.value); updateSend(); });
 document.addEventListener('click', e => { if (!e.target.closest('.search')) hideSugg(); });
 
